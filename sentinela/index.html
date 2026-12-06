@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sentinel - Testes</title>
+  <style>
+    body {
+      font-family: system-ui, sans-serif;
+      max-width: 480px;
+      margin: 40px auto;
+      padding: 0 16px;
+    }
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid #ddd;
+      padding-bottom: 8px;
+    }
+    .tab-btn {
+      padding: 8px 16px;
+      border: 1px solid #ccc;
+      background: #f4f4f4;
+      cursor: pointer;
+      border-radius: 4px;
+      font-size: 14px;
+    }
+    .tab-btn.active {
+      background: #222;
+      color: #fff;
+      border-color: #222;
+    }
+    .tab-panel {
+      display: none;
+    }
+    .tab-panel.active {
+      display: block;
+    }
+    .section {
+      margin-bottom: 24px;
+      padding-bottom: 20px;
+      border-bottom: 1px solid #e5e5e5;
+    }
+    .section:last-child {
+      border-bottom: none;
+    }
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 14px;
+    }
+    input, button {
+      padding: 8px;
+      font-size: 14px;
+    }
+    pre {
+      background: #f4f4f4;
+      padding: 12px;
+      border-radius: 4px;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <h1>Sentinel - Endpoints</h1>
+
+  <div class="tabs">
+    <button type="button" class="tab-btn active" data-tab="carregar">Carregar</button>
+    <button type="button" class="tab-btn" data-tab="consultar">Consultar</button>
+  </div>
+
+  <div id="tab-carregar" class="tab-panel active">
+    <h2>POST /carregar</h2>
+    <form id="uploadForm">
+      <label>
+        numRegistros
+        <input id="numRegistros" type="number" value="2000000" min="1" required>
+      </label>
+
+      <label>
+        taxaFp (%)
+        <input id="taxaFp" type="number" value="1" step="any" min="0" max="100" required>
+      </label>
+
+      <label>
+        arquivo (.txt)
+        <input id="arquivo" type="file" accept=".txt" required>
+      </label>
+
+      <button id="submitBtn" type="submit">Enviar</button>
+    </form>
+
+    <pre id="outputCarregar">Pronto.</pre>
+  </div>
+
+  <div id="tab-consultar" class="tab-panel">
+    <div class="section">
+      <h2>POST /consultar-um</h2>
+      <form id="consultarUmForm">
+        <label>
+          id
+          <input id="consultaId" type="text" placeholder="USR-8F31A92C" required>
+        </label>
+
+        <button id="submitUmBtn" type="submit">Consultar ID</button>
+      </form>
+
+      <pre id="outputUm">Pronto.</pre>
+    </div>
+
+    <div class="section">
+      <h2>POST /consultar-lote</h2>
+      <form id="consultarLoteForm">
+        <label>
+          arquivo (.txt)
+          <input id="arquivoLote" type="file" accept=".txt" required>
+        </label>
+
+        <button id="submitLoteBtn" type="submit">Consultar Lote</button>
+      </form>
+
+      <pre id="outputLote">Pronto.</pre>
+    </div>
+  </div>
+
+  <script>
+    const baseUrl = window.location.protocol === "file:"
+      ? "http://127.0.0.1:5000"
+      : "";
+
+    const tabButtons = document.querySelectorAll(".tab-btn");
+    const tabPanels = document.querySelectorAll(".tab-panel");
+
+    tabButtons.forEach((btn) => {
+      btn.addEventListener("click", () => {
+        tabButtons.forEach((b) => b.classList.remove("active"));
+        tabPanels.forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    async function enviarRequisicao(url, formData, button, outputEl) {
+      button.disabled = true;
+      outputEl.textContent = "Enviando...";
+      const startedAt = performance.now();
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          body: formData,
+        });
+        const elapsed = ((performance.now() - startedAt) / 1000).toFixed(3);
+        const body = await res.text();
+        let formattedBody = body;
+        try {
+          formattedBody = JSON.stringify(JSON.parse(body), null, 2);
+        } catch (_) {}
+        outputEl.textContent = `HTTP ${res.status} (${elapsed}s)\n${formattedBody}`;
+      } catch (err) {
+        outputEl.textContent = `Erro: ${err.message}`;
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    const uploadForm = document.getElementById("uploadForm");
+    const numRegistrosInput = document.getElementById("numRegistros");
+    const taxaFpInput = document.getElementById("taxaFp");
+    const fileInput = document.getElementById("arquivo");
+    const submitBtn = document.getElementById("submitBtn");
+    const outputCarregar = document.getElementById("outputCarregar");
+
+    uploadForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const file = fileInput.files[0];
+      if (!file) {
+        outputCarregar.textContent = "Selecione um arquivo .txt.";
+        return;
+      }
+
+      const params = new URLSearchParams({
+        numRegistros: numRegistrosInput.value,
+        taxaFp: taxaFpInput.value,
+      });
+
+      const formData = new FormData();
+      formData.append(
+        "config",
+        JSON.stringify({
+          numRegistros: Number(numRegistrosInput.value),
+          taxaFp: Number(taxaFpInput.value),
+        })
+      );
+      formData.append("arquivo", file);
+
+      await enviarRequisicao(
+        `${baseUrl}/carregar?${params.toString()}`,
+        formData,
+        submitBtn,
+        outputCarregar
+      );
+    });
+
+    const consultarUmForm = document.getElementById("consultarUmForm");
+    const consultaIdInput = document.getElementById("consultaId");
+    const submitUmBtn = document.getElementById("submitUmBtn");
+    const outputUm = document.getElementById("outputUm");
+
+    consultarUmForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const id = consultaIdInput.value.trim();
+      if (!id) {
+        outputUm.textContent = "Informe um ID.";
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("id", id);
+
+      await enviarRequisicao(
+        `${baseUrl}/consultar-um`,
+        formData,
+        submitUmBtn,
+        outputUm
+      );
+    });
+
+    const consultarLoteForm = document.getElementById("consultarLoteForm");
+    const arquivoLoteInput = document.getElementById("arquivoLote");
+    const submitLoteBtn = document.getElementById("submitLoteBtn");
+    const outputLote = document.getElementById("outputLote");
+
+    consultarLoteForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      const file = arquivoLoteInput.files[0];
+      if (!file) {
+        outputLote.textContent = "Selecione um arquivo .txt.";
+        return;
+      }
+
+      const formData = new FormData();
+      formData.append("arquivo", file);
+
+      await enviarRequisicao(
+        `${baseUrl}/consultar-lote`,
+        formData,
+        submitLoteBtn,
+        outputLote
+      );
+    });
+  </script>
+</body>
+<footer></footer>
+</html>
+
